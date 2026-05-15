@@ -28,21 +28,35 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     set((s) => ({ messages: [...s.messages, userMsg], loading: true }))
 
+    // Build history in OpenAI format
+    const history = get().messages.map((m) => ({
+      role: m.role,
+      content: m.text,
+    }))
+
     try {
-      const res = await api.post<{ reply: string }>('/chat', { message: text })
+      const res = await api.post<{
+        choices: { message: { content: string } }[]
+      }>('/v1/chat/completions', {
+        model: 'gpt-3.5-turbo',
+        messages: [...history, { role: 'user', content: text }],
+      })
+
+      const content =
+        res.data.choices?.[0]?.message?.content ?? '(no response)'
+
       const botMsg: Message = {
         id: crypto.randomUUID(),
         role: 'assistant',
-        text: res.data.reply,
+        text: content,
         timestamp: Date.now(),
       }
       set((s) => ({ messages: [...s.messages, botMsg] }))
     } catch {
-      // Fallback echo when API is unavailable
       const fallback: Message = {
         id: crypto.randomUUID(),
         role: 'assistant',
-        text: `Echo: ${text}`,
+        text: '⚠️ Could not reach the API. Please check your connection.',
         timestamp: Date.now(),
       }
       set((s) => ({ messages: [...s.messages, fallback] }))
