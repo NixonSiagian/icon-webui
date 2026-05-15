@@ -1,25 +1,47 @@
 import { useEffect, useRef } from 'react'
-import { Application, Graphics, Text, TextStyle } from 'pixi.js'
+import { Application, Graphics, Text, TextStyle, Container, Ticker } from 'pixi.js'
 import { useDashboardStore } from '../store/dashboardStore'
 import './Workspace.css'
 
-const GRID_SIZE = 40
-const CARD_W = 120
-const CARD_H = 80
-const CARD_GAP = 24
-const COLS = 4
-
 const STATUS_COLOR: Record<string, number> = {
-  active: 0x22c55e,
+  active:   0x22c55e,
   inactive: 0x64748b,
-  pending: 0xf59e0b,
+  pending:  0xf59e0b,
+}
+
+const STATUS_BG: Record<string, number> = {
+  active:   0x14532d,
+  inactive: 0x1e293b,
+  pending:  0x451a03,
+}
+
+// Distinct desk/zone positions for an office-like layout
+const DESK_POSITIONS = [
+  { x: 0.12, y: 0.18 }, { x: 0.32, y: 0.18 }, { x: 0.52, y: 0.18 }, { x: 0.72, y: 0.18 },
+  { x: 0.12, y: 0.48 }, { x: 0.32, y: 0.48 }, { x: 0.52, y: 0.48 }, { x: 0.72, y: 0.48 },
+  { x: 0.12, y: 0.75 }, { x: 0.32, y: 0.75 }, { x: 0.52, y: 0.75 }, { x: 0.72, y: 0.75 },
+]
+
+function initials(name: string): string {
+  return name
+    .split(' ')
+    .map((w) => w[0] ?? '')
+    .join('')
+    .toUpperCase()
+    .slice(0, 2)
+}
+
+function hashColor(str: string): number {
+  let h = 0
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0
+  const PALETTE = [0x7c6af7, 0x06b6d4, 0xec4899, 0xf97316, 0x84cc16, 0xa78bfa, 0x38bdf8]
+  return PALETTE[h % PALETTE.length]
 }
 
 export default function Workspace() {
   const containerRef = useRef<HTMLDivElement>(null)
   const { agents, fetchAgents } = useDashboardStore()
 
-  // Keep agents in sync (3 s refresh inherited from dashboardStore)
   useEffect(() => {
     fetchAgents()
     const id = setInterval(fetchAgents, 3000)
@@ -27,131 +49,190 @@ export default function Workspace() {
   }, [fetchAgents])
 
   useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
+    const el = containerRef.current
+    if (!el) return
 
-    const W = container.clientWidth || 800
-    const H = container.clientHeight || 600
+    const W = el.clientWidth  || 800
+    const H = el.clientHeight || 520
 
     const app = new Application({
       width: W,
       height: H,
-      backgroundColor: 0x0f1117,
+      backgroundColor: 0x0d1117,
       antialias: true,
+      resolution: window.devicePixelRatio || 1,
+      autoDensity: true,
     })
-    container.appendChild(app.view as HTMLCanvasElement)
+    el.appendChild(app.view as HTMLCanvasElement)
 
-    // ── Grid background ──────────────────────────────────────────────
-    const grid = new Graphics()
-    grid.lineStyle(1, 0x2d3148, 0.6)
-    for (let x = 0; x <= W; x += GRID_SIZE) {
-      grid.moveTo(x, 0).lineTo(x, H)
-    }
-    for (let y = 0; y <= H; y += GRID_SIZE) {
-      grid.moveTo(0, y).lineTo(W, y)
-    }
-    app.stage.addChild(grid)
+    // ── Floor / grid ─────────────────────────────────────────────────
+    const floor = new Graphics()
+    // subtle tile grid
+    floor.lineStyle(1, 0x1e2333, 0.8)
+    const TILE = 48
+    for (let x = 0; x <= W; x += TILE) floor.moveTo(x, 0).lineTo(x, H)
+    for (let y = 0; y <= H; y += TILE) floor.moveTo(0, y).lineTo(W, y)
+    app.stage.addChild(floor)
 
-    // Accent dots
+    // corner accent dots
     const dots = new Graphics()
-    dots.beginFill(0x2d3148)
-    for (let x = 0; x <= W; x += GRID_SIZE) {
-      for (let y = 0; y <= H; y += GRID_SIZE) {
-        dots.drawCircle(x, y, 1.5)
-      }
-    }
+    dots.beginFill(0x2d3148, 0.6)
+    for (let x = 0; x <= W; x += TILE)
+      for (let y = 0; y <= H; y += TILE)
+        dots.drawCircle(x, y, 1.2)
     dots.endFill()
     app.stage.addChild(dots)
 
-    // ── Agent sprites ─────────────────────────────────────────────────
-    const labelStyle = new TextStyle({
-      fill: '#f1f5f9',
-      fontSize: 11,
-      fontFamily: 'Inter, system-ui, sans-serif',
-      wordWrap: true,
-      wordWrapWidth: CARD_W - 16,
-      align: 'center',
+    // ── Office furniture zones ────────────────────────────────────────
+    const furniture = new Graphics()
+    // Three "desk rows" — horizontal desk surfaces
+    const deskRows = [
+      { y: 0.13, w: 0.78, h: 0.07 },
+      { y: 0.43, w: 0.78, h: 0.07 },
+      { y: 0.70, w: 0.78, h: 0.07 },
+    ]
+    deskRows.forEach(({ y, w, h }) => {
+      const rx = W * 0.10, ry = H * y, rw = W * w, rh = H * h
+      furniture.beginFill(0x161b27, 1)
+      furniture.lineStyle(1, 0x2d3148, 0.9)
+      furniture.drawRoundedRect(rx, ry, rw, rh, 6)
+      furniture.endFill()
+      // desk surface sheen
+      furniture.beginFill(0x1e2337, 0.5)
+      furniture.drawRoundedRect(rx + 2, ry + 2, rw - 4, 4, 2)
+      furniture.endFill()
     })
+    app.stage.addChild(furniture)
 
-    const statusStyle = new TextStyle({
-      fontSize: 9,
-      fontFamily: 'Inter, system-ui, sans-serif',
-      fontWeight: 'bold',
-      letterSpacing: 1,
-      align: 'center',
-    })
-
-    const OFFSET_X = 40
-    const OFFSET_Y = 60
+    // ── Agent avatars ─────────────────────────────────────────────────
+    const agentContainers: Array<{ c: Container; baseY: number; phase: number }> = []
 
     agents.forEach((agent, i) => {
-      const col = i % COLS
-      const row = Math.floor(i / COLS)
-      const x = OFFSET_X + col * (CARD_W + CARD_GAP)
-      const y = OFFSET_Y + row * (CARD_H + CARD_GAP)
+      const pos = DESK_POSITIONS[i % DESK_POSITIONS.length]
+      const bx = W * pos.x + W * 0.04
+      const by = H * pos.y
 
-      const color = STATUS_COLOR[agent.status] ?? 0x7c6af7
+      const avatarColor = hashColor(agent.name)
+      const statusCol   = STATUS_COLOR[agent.status] ?? 0x94a3b8
+      const isActive    = agent.status === 'active'
 
-      // Card background
-      const card = new Graphics()
-      card.beginFill(0x1a1d27)
-      card.lineStyle(1.5, color, 0.9)
-      card.drawRoundedRect(0, 0, CARD_W, CARD_H, 10)
-      card.endFill()
+      const group = new Container()
+      group.x = bx
+      group.y = by
 
-      // Top accent bar
-      card.beginFill(color, 0.8)
-      card.drawRoundedRect(0, 0, CARD_W, 4, 4)
-      card.endFill()
+      // desk shadow
+      const shadow = new Graphics()
+      shadow.beginFill(0x000000, 0.25)
+      shadow.drawEllipse(0, 36, 22, 6)
+      shadow.endFill()
+      group.addChild(shadow)
 
-      card.x = x
-      card.y = y
+      // avatar circle
+      const circle = new Graphics()
+      circle.beginFill(STATUS_BG[agent.status] ?? 0x1e293b)
+      circle.lineStyle(2.5, avatarColor, 0.9)
+      circle.drawCircle(0, 0, 22)
+      circle.endFill()
+      group.addChild(circle)
 
-      // Agent name label
-      const nameText = new Text(agent.name, labelStyle)
-      nameText.x = x + CARD_W / 2 - nameText.width / 2
-      nameText.y = y + 14
-
-      // Status pill background
-      const pillW = 72
-      const pillH = 16
-      const pillX = x + CARD_W / 2 - pillW / 2
-      const pillY = y + CARD_H - pillH - 10
-
-      const pill = new Graphics()
-      pill.beginFill(color, 0.18)
-      pill.drawRoundedRect(pillX, pillY, pillW, pillH, 8)
-      pill.endFill()
-
-      // Status text
-      const sStyle = new TextStyle({
-        ...statusStyle,
-        fill: color as unknown as string,
+      // initials text
+      const initStyle = new TextStyle({
+        fill: '#f1f5f9',
+        fontSize: 13,
+        fontWeight: 'bold',
+        fontFamily: 'Inter, system-ui, sans-serif',
       })
-      const statusText = new Text(agent.status.toUpperCase(), sStyle)
-      statusText.x = pillX + pillW / 2 - statusText.width / 2
-      statusText.y = pillY + pillH / 2 - statusText.height / 2
+      const initText = new Text(initials(agent.name), initStyle)
+      initText.anchor.set(0.5)
+      initText.x = 0
+      initText.y = 0
+      group.addChild(initText)
 
-      app.stage.addChild(card)
-      app.stage.addChild(nameText)
-      app.stage.addChild(pill)
-      app.stage.addChild(statusText)
+      // status dot
+      const dot = new Graphics()
+      dot.beginFill(statusCol)
+      dot.lineStyle(2, 0x0d1117)
+      dot.drawCircle(16, 16, 5)
+      dot.endFill()
+      group.addChild(dot)
+
+      // active pulse ring
+      if (isActive) {
+        const pulse = new Graphics()
+        pulse.lineStyle(1.5, statusCol, 0.35)
+        pulse.drawCircle(0, 0, 30)
+        group.addChild(pulse)
+      }
+
+      // name label
+      const nameStyle = new TextStyle({
+        fill: '#e2e8f0',
+        fontSize: 10,
+        fontFamily: 'Inter, system-ui, sans-serif',
+        fontWeight: '600',
+        align: 'center',
+      })
+      const nameText = new Text(agent.name, nameStyle)
+      nameText.anchor.set(0.5)
+      nameText.x = 0
+      nameText.y = 32
+      group.addChild(nameText)
+
+      // status badge
+      const badgeW = 52, badgeH = 14
+      const badge = new Graphics()
+      badge.beginFill(statusCol, 0.18)
+      badge.lineStyle(1, statusCol, 0.5)
+      badge.drawRoundedRect(-badgeW / 2, 44, badgeW, badgeH, 7)
+      badge.endFill()
+      group.addChild(badge)
+
+      const statusStyle = new TextStyle({
+        fill: statusCol as unknown as string,
+        fontSize: 8,
+        fontFamily: 'Inter, system-ui, sans-serif',
+        fontWeight: 'bold',
+        letterSpacing: 0.8,
+        align: 'center',
+      })
+      const statusText = new Text(agent.status.toUpperCase(), statusStyle)
+      statusText.anchor.set(0.5)
+      statusText.x = 0
+      statusText.y = 44 + badgeH / 2
+      group.addChild(statusText)
+
+      app.stage.addChild(group)
+
+      agentContainers.push({
+        c: group,
+        baseY: by,
+        phase: (i / agents.length) * Math.PI * 2,
+      })
     })
 
     // Empty state
     if (agents.length === 0) {
-      const emptyStyle = new TextStyle({
-        fill: '#475569',
-        fontSize: 14,
-        fontFamily: 'Inter, system-ui, sans-serif',
-      })
-      const empty = new Text('No agents available', emptyStyle)
-      empty.x = W / 2 - empty.width / 2
-      empty.y = H / 2 - empty.height / 2
-      app.stage.addChild(empty)
+      const s = new TextStyle({ fill: '#475569', fontSize: 14, fontFamily: 'Inter, system-ui, sans-serif' })
+      const t = new Text('No agents available', s)
+      t.anchor.set(0.5)
+      t.x = W / 2
+      t.y = H / 2
+      app.stage.addChild(t)
     }
 
+    // ── Animation tick — gentle vertical float ────────────────────────
+    const ticker = new Ticker()
+    ticker.add(() => {
+      const t = ticker.lastTime / 1000
+      agentContainers.forEach(({ c, baseY, phase }) => {
+        c.y = baseY + Math.sin(t * 0.9 + phase) * 3
+      })
+    })
+    ticker.start()
+
     return () => {
+      ticker.stop()
+      ticker.destroy()
       app.destroy(true, { children: true })
     }
   }, [agents])
@@ -160,7 +241,7 @@ export default function Workspace() {
     <div className="workspace-page">
       <div className="page-header">
         <h1>Workspace</h1>
-        <p>Agent canvas — {agents.length} agent{agents.length !== 1 ? 's' : ''} loaded</p>
+        <p>Office view · {agents.length} agent{agents.length !== 1 ? 's' : ''}</p>
       </div>
       <div className="canvas-wrapper" ref={containerRef} />
     </div>
