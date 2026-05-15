@@ -3,15 +3,13 @@ import { useDashboardStore } from '../store/dashboardStore'
 import './Dashboard.css'
 
 const STATUS_COLOR: Record<string, string> = {
-  active:   '#22c55e',
-  inactive: '#64748b',
-  pending:  '#f59e0b',
+  active: '#22c55e',
+  idle:   '#f59e0b',
 }
 
 const STATUS_ICON: Record<string, string> = {
-  active:   '●',
-  inactive: '○',
-  pending:  '◐',
+  active: '●',
+  idle:   '◐',
 }
 
 const REFRESH_INTERVAL = 3000
@@ -35,7 +33,7 @@ export default function Dashboard() {
     <div className="dashboard">
       <div className="page-header">
         <h1>Dashboard</h1>
-        <p>Live overview · auto-refreshes every 3s</p>
+        <p>Live overview · auto-refreshes every 3 s</p>
       </div>
 
       {error && (
@@ -46,7 +44,7 @@ export default function Dashboard() {
 
       {/* Summary bar */}
       <div className="summary-bar">
-        {['active', 'pending', 'inactive'].map((s) => (
+        {['active', 'idle'].map((s) => (
           <div className="summary-item" key={s}>
             <span className="summary-dot" style={{ background: STATUS_COLOR[s] }} />
             <span className="summary-count">{counts[s] ?? 0}</span>
@@ -87,7 +85,12 @@ export default function Dashboard() {
                       {agent.status}
                     </span>
                   </div>
-                  <div className="card-meta">ID: {agent.id}</div>
+                  <div className="card-meta">
+                    ID: {agent.id}
+                    &nbsp;·&nbsp;
+                    pos ({Math.round(agent.position.x * 100)}%,&nbsp;
+                    {Math.round(agent.position.y * 100)}%)
+                  </div>
                 </div>
               </div>
             )
