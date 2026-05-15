@@ -4,11 +4,22 @@
   padding: 0;
 }
 
+html {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
   background: #0f1117;
   color: #e2e8f0;
-  min-height: 100vh;
+  min-height: 100dvh;
+  height: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  height: 100dvh;
 }
 
 a {

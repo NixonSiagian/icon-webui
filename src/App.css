@@ -1,10 +1,11 @@
+/* ── Base layout ─────────────────────────────────────────────────────── */
 .app {
   display: flex;
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
-/* Sidebar */
+/* ── Sidebar (desktop) ───────────────────────────────────────────────── */
 .sidebar {
   width: 200px;
   background: #1a1d27;
@@ -17,15 +18,18 @@
 }
 
 .logo {
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   font-weight: 700;
   color: #7c6af7;
   padding: 8px 12px;
   margin-bottom: 16px;
+  letter-spacing: -0.01em;
 }
 
 .nav-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 10px 14px;
   border-radius: 8px;
   color: #94a3b8;
@@ -44,26 +48,89 @@
   font-weight: 600;
 }
 
-/* Main content */
+.nav-icon {
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+/* ── Main content ────────────────────────────────────────────────────── */
 .content {
   flex: 1;
   overflow-y: auto;
   padding: 32px;
+  min-width: 0;
 }
 
-/* Page header */
+/* ── Page header ─────────────────────────────────────────────────────── */
 .page-header {
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 
 .page-header h1 {
-  font-size: 1.6rem;
+  font-size: 1.5rem;
   font-weight: 700;
   color: #f1f5f9;
+  line-height: 1.2;
 }
 
 .page-header p {
   margin-top: 4px;
   color: #64748b;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+}
+
+/* ── Mobile: bottom nav ──────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .app {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    height: auto;
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: center;
+    padding: 0;
+    border-right: none;
+    border-top: 1px solid #2d3148;
+    order: 2;           /* push to bottom */
+    gap: 0;
+  }
+
+  .logo {
+    display: none;      /* hide wordmark in bottom bar */
+  }
+
+  .nav-item {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 6px 8px;
+    border-radius: 0;
+    font-size: 0.7rem;
+    gap: 3px;
+  }
+
+  .nav-icon {
+    font-size: 1.2rem;
+  }
+
+  .nav-item.active {
+    background: transparent;
+    color: #a5b4fc;
+    border-top: 2px solid #7c6af7;
+  }
+
+  .content {
+    flex: 1;
+    padding: 20px 16px;
+    order: 1;
+    overflow-y: auto;
+  }
+
+  .page-header h1 {
+    font-size: 1.25rem;
+  }
 }
