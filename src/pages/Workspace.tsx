@@ -1,26 +1,74 @@
 import { useEffect, useRef } from 'react'
-import { Application, Graphics, Text, TextStyle, Container, Ticker } from 'pixi.js'
+import {
+  Application,
+  Graphics,
+  Sprite,
+  Text,
+  TextStyle,
+  Container,
+  Ticker,
+  RenderTexture,
+} from 'pixi.js'
 import { useDashboardStore } from '../store/dashboardStore'
 import './Workspace.css'
 
 const STATUS_COLOR: Record<string, number> = {
-  active:   0x22c55e,
-  inactive: 0x64748b,
-  pending:  0xf59e0b,
+  active: 0x22c55e,
+  idle:   0xf59e0b,
 }
 
-const STATUS_BG: Record<string, number> = {
-  active:   0x14532d,
-  inactive: 0x1e293b,
-  pending:  0x451a03,
-}
+/** Build a circular sprite texture for an agent */
+function makeAgentTexture(
+  app: Application,
+  color: number,
+  statusColor: number,
+  label: string,
+  isActive: boolean,
+): RenderTexture {
+  const SIZE = 56
+  const container = new Container()
 
-// Distinct desk/zone positions for an office-like layout
-const DESK_POSITIONS = [
-  { x: 0.12, y: 0.18 }, { x: 0.32, y: 0.18 }, { x: 0.52, y: 0.18 }, { x: 0.72, y: 0.18 },
-  { x: 0.12, y: 0.48 }, { x: 0.32, y: 0.48 }, { x: 0.52, y: 0.48 }, { x: 0.72, y: 0.48 },
-  { x: 0.12, y: 0.75 }, { x: 0.32, y: 0.75 }, { x: 0.52, y: 0.75 }, { x: 0.72, y: 0.75 },
-]
+  // Optional pulse ring for active agents
+  if (isActive) {
+    const pulse = new Graphics()
+    pulse.lineStyle(1.5, statusColor, 0.35)
+    pulse.drawCircle(SIZE / 2, SIZE / 2, SIZE / 2 - 2)
+    container.addChild(pulse)
+  }
+
+  // Main circle body
+  const circle = new Graphics()
+  circle.beginFill(0x1e2337)
+  circle.lineStyle(2.5, color, 0.9)
+  circle.drawCircle(SIZE / 2, SIZE / 2, 22)
+  circle.endFill()
+  container.addChild(circle)
+
+  // Initials label
+  const style = new TextStyle({
+    fill: '#f1f5f9',
+    fontSize: 13,
+    fontWeight: 'bold',
+    fontFamily: 'Inter, system-ui, sans-serif',
+  })
+  const text = new Text(label, style)
+  text.anchor.set(0.5)
+  text.x = SIZE / 2
+  text.y = SIZE / 2
+  container.addChild(text)
+
+  // Status dot
+  const dot = new Graphics()
+  dot.beginFill(statusColor)
+  dot.lineStyle(2, 0x0d1117)
+  dot.drawCircle(SIZE / 2 + 16, SIZE / 2 + 14, 5)
+  dot.endFill()
+  container.addChild(dot)
+
+  const texture = RenderTexture.create({ width: SIZE, height: SIZE })
+  app.renderer.render(container, { renderTexture: texture })
+  return texture
+}
 
 function initials(name: string): string {
   return name
@@ -65,16 +113,14 @@ export default function Workspace() {
     })
     el.appendChild(app.view as HTMLCanvasElement)
 
-    // ── Floor / grid ─────────────────────────────────────────────────
+    // ── Grid floor ────────────────────────────────────────────────────
     const floor = new Graphics()
-    // subtle tile grid
     floor.lineStyle(1, 0x1e2333, 0.8)
     const TILE = 48
     for (let x = 0; x <= W; x += TILE) floor.moveTo(x, 0).lineTo(x, H)
     for (let y = 0; y <= H; y += TILE) floor.moveTo(0, y).lineTo(W, y)
     app.stage.addChild(floor)
 
-    // corner accent dots
     const dots = new Graphics()
     dots.beginFill(0x2d3148, 0.6)
     for (let x = 0; x <= W; x += TILE)
@@ -83,88 +129,38 @@ export default function Workspace() {
     dots.endFill()
     app.stage.addChild(dots)
 
-    // ── Office furniture zones ────────────────────────────────────────
-    const furniture = new Graphics()
-    // Three "desk rows" — horizontal desk surfaces
-    const deskRows = [
-      { y: 0.13, w: 0.78, h: 0.07 },
-      { y: 0.43, w: 0.78, h: 0.07 },
-      { y: 0.70, w: 0.78, h: 0.07 },
-    ]
-    deskRows.forEach(({ y, w, h }) => {
-      const rx = W * 0.10, ry = H * y, rw = W * w, rh = H * h
-      furniture.beginFill(0x161b27, 1)
-      furniture.lineStyle(1, 0x2d3148, 0.9)
-      furniture.drawRoundedRect(rx, ry, rw, rh, 6)
-      furniture.endFill()
-      // desk surface sheen
-      furniture.beginFill(0x1e2337, 0.5)
-      furniture.drawRoundedRect(rx + 2, ry + 2, rw - 4, 4, 2)
-      furniture.endFill()
-    })
-    app.stage.addChild(furniture)
+    // ── Agent sprites (position from API data) ────────────────────────
+    const agentEntries: Array<{ sprite: Sprite; nameText: Text; baseY: number; phase: number }> = []
 
-    // ── Agent avatars ─────────────────────────────────────────────────
-    const agentContainers: Array<{ c: Container; baseY: number; phase: number }> = []
+    const SPRITE_SIZE = 56
 
     agents.forEach((agent, i) => {
-      const pos = DESK_POSITIONS[i % DESK_POSITIONS.length]
-      const bx = W * pos.x + W * 0.04
-      const by = H * pos.y
+      // Use normalised position from API, clamped to canvas with padding
+      const px = Math.min(Math.max(agent.position.x, 0.05), 0.90)
+      const py = Math.min(Math.max(agent.position.y, 0.08), 0.82)
+      const cx = W * px
+      const cy = H * py
 
       const avatarColor = hashColor(agent.name)
-      const statusCol   = STATUS_COLOR[agent.status] ?? 0x94a3b8
+      const statusColor = STATUS_COLOR[agent.status] ?? 0x94a3b8
       const isActive    = agent.status === 'active'
 
-      const group = new Container()
-      group.x = bx
-      group.y = by
+      // Generate sprite texture
+      const texture = makeAgentTexture(
+        app,
+        avatarColor,
+        statusColor,
+        initials(agent.name),
+        isActive,
+      )
 
-      // desk shadow
-      const shadow = new Graphics()
-      shadow.beginFill(0x000000, 0.25)
-      shadow.drawEllipse(0, 36, 22, 6)
-      shadow.endFill()
-      group.addChild(shadow)
+      const sprite = new Sprite(texture)
+      sprite.anchor.set(0.5)
+      sprite.x = cx
+      sprite.y = cy
+      app.stage.addChild(sprite)
 
-      // avatar circle
-      const circle = new Graphics()
-      circle.beginFill(STATUS_BG[agent.status] ?? 0x1e293b)
-      circle.lineStyle(2.5, avatarColor, 0.9)
-      circle.drawCircle(0, 0, 22)
-      circle.endFill()
-      group.addChild(circle)
-
-      // initials text
-      const initStyle = new TextStyle({
-        fill: '#f1f5f9',
-        fontSize: 13,
-        fontWeight: 'bold',
-        fontFamily: 'Inter, system-ui, sans-serif',
-      })
-      const initText = new Text(initials(agent.name), initStyle)
-      initText.anchor.set(0.5)
-      initText.x = 0
-      initText.y = 0
-      group.addChild(initText)
-
-      // status dot
-      const dot = new Graphics()
-      dot.beginFill(statusCol)
-      dot.lineStyle(2, 0x0d1117)
-      dot.drawCircle(16, 16, 5)
-      dot.endFill()
-      group.addChild(dot)
-
-      // active pulse ring
-      if (isActive) {
-        const pulse = new Graphics()
-        pulse.lineStyle(1.5, statusCol, 0.35)
-        pulse.drawCircle(0, 0, 30)
-        group.addChild(pulse)
-      }
-
-      // name label
+      // Name label below sprite
       const nameStyle = new TextStyle({
         fill: '#e2e8f0',
         fontSize: 10,
@@ -174,21 +170,21 @@ export default function Workspace() {
       })
       const nameText = new Text(agent.name, nameStyle)
       nameText.anchor.set(0.5)
-      nameText.x = 0
-      nameText.y = 32
-      group.addChild(nameText)
+      nameText.x = cx
+      nameText.y = cy + SPRITE_SIZE / 2 + 6
+      app.stage.addChild(nameText)
 
-      // status badge
+      // Status badge
       const badgeW = 52, badgeH = 14
       const badge = new Graphics()
-      badge.beginFill(statusCol, 0.18)
-      badge.lineStyle(1, statusCol, 0.5)
-      badge.drawRoundedRect(-badgeW / 2, 44, badgeW, badgeH, 7)
+      badge.beginFill(statusColor, 0.18)
+      badge.lineStyle(1, statusColor, 0.5)
+      badge.drawRoundedRect(cx - badgeW / 2, cy + SPRITE_SIZE / 2 + 18, badgeW, badgeH, 7)
       badge.endFill()
-      group.addChild(badge)
+      app.stage.addChild(badge)
 
       const statusStyle = new TextStyle({
-        fill: statusCol as unknown as string,
+        fill: statusColor as unknown as string,
         fontSize: 8,
         fontFamily: 'Inter, system-ui, sans-serif',
         fontWeight: 'bold',
@@ -197,16 +193,15 @@ export default function Workspace() {
       })
       const statusText = new Text(agent.status.toUpperCase(), statusStyle)
       statusText.anchor.set(0.5)
-      statusText.x = 0
-      statusText.y = 44 + badgeH / 2
-      group.addChild(statusText)
+      statusText.x = cx
+      statusText.y = cy + SPRITE_SIZE / 2 + 18 + badgeH / 2
+      app.stage.addChild(statusText)
 
-      app.stage.addChild(group)
-
-      agentContainers.push({
-        c: group,
-        baseY: by,
-        phase: (i / agents.length) * Math.PI * 2,
+      agentEntries.push({
+        sprite,
+        nameText,
+        baseY: cy,
+        phase: (i / Math.max(agents.length, 1)) * Math.PI * 2,
       })
     })
 
@@ -220,12 +215,14 @@ export default function Workspace() {
       app.stage.addChild(t)
     }
 
-    // ── Animation tick — gentle vertical float ────────────────────────
+    // ── Gentle float animation ────────────────────────────────────────
     const ticker = new Ticker()
     ticker.add(() => {
       const t = ticker.lastTime / 1000
-      agentContainers.forEach(({ c, baseY, phase }) => {
-        c.y = baseY + Math.sin(t * 0.9 + phase) * 3
+      agentEntries.forEach(({ sprite, nameText, baseY, phase }) => {
+        const dy = Math.sin(t * 0.9 + phase) * 3
+        sprite.y   = baseY + dy
+        nameText.y = baseY + dy + SPRITE_SIZE / 2 + 6
       })
     })
     ticker.start()
@@ -241,7 +238,7 @@ export default function Workspace() {
     <div className="workspace-page">
       <div className="page-header">
         <h1>Workspace</h1>
-        <p>Office view · {agents.length} agent{agents.length !== 1 ? 's' : ''}</p>
+        <p>Agent positions from /agents API · {agents.length} agent{agents.length !== 1 ? 's' : ''}</p>
       </div>
       <div className="canvas-wrapper" ref={containerRef} />
     </div>

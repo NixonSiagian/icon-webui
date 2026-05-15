@@ -4,7 +4,8 @@ import api from '../api/client'
 export interface Agent {
   id: string | number
   name: string
-  status: 'active' | 'inactive' | 'pending' | string
+  status: 'active' | 'idle' | string
+  position: { x: number; y: number }
 }
 
 interface DashboardState {
@@ -15,10 +16,12 @@ interface DashboardState {
 }
 
 const MOCK_AGENTS: Agent[] = [
-  { id: 1, name: 'Agent Alpha', status: 'active' },
-  { id: 2, name: 'Agent Beta', status: 'pending' },
-  { id: 3, name: 'Agent Gamma', status: 'inactive' },
-  { id: 4, name: 'Agent Delta', status: 'active' },
+  { id: 1, name: 'Agent Alpha',   status: 'active', position: { x: 0.15, y: 0.20 } },
+  { id: 2, name: 'Agent Beta',    status: 'idle',   position: { x: 0.38, y: 0.20 } },
+  { id: 3, name: 'Agent Gamma',   status: 'active', position: { x: 0.62, y: 0.20 } },
+  { id: 4, name: 'Agent Delta',   status: 'idle',   position: { x: 0.15, y: 0.58 } },
+  { id: 5, name: 'Agent Epsilon', status: 'active', position: { x: 0.38, y: 0.58 } },
+  { id: 6, name: 'Agent Zeta',    status: 'idle',   position: { x: 0.62, y: 0.58 } },
 ]
 
 export const useDashboardStore = create<DashboardState>((set) => ({
