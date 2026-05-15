@@ -1,0 +1,19 @@
+.workspace-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.canvas-wrapper {
+  flex: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #2d3148;
+  min-height: 500px;
+}
+
+.canvas-wrapper canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
